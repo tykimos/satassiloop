@@ -1,0 +1,70 @@
+workflow:
+  name: "해양 환경 복합 분석"
+  version: "1.0"
+
+  inputs:
+    optical_image:
+      type: GeoTIFF
+      source: user
+      description: "광학 위성 영상 (KOMPSAT-3)"
+    sar_image:
+      type: GeoTIFF
+      source: user
+      description: "SAR 위성 영상 (KOMPSAT-5)"
+    query:
+      type: string
+      source: user
+      description: "해양 환경 분석 요청"
+
+  steps:
+    - id: parallel_analysis
+      type: parallel
+      steps:
+        - id: ship_detect_optical
+          skill: ship-detection-optical
+          inputs:
+            image: "$inputs.optical_image"
+          params:
+            confidence_threshold: 0.5
+            nms_iou: 0.45
+
+        - id: ship_detect_sar
+          skill: ship-detection-sar
+          inputs:
+            image: "$inputs.sar_image"
+          params:
+            confidence_threshold: 0.5
+            nms_iou: 0.45
+
+        - id: aquafarm_detect_optical
+          skill: aquafarm-detection-optical
+          inputs:
+            image: "$inputs.optical_image"
+          params:
+            confidence_threshold: 0.5
+
+        - id: aquafarm_detect_sar
+          skill: aquafarm-detection-sar
+          inputs:
+            image: "$inputs.sar_image"
+          params:
+            confidence_threshold: 0.5
+
+    - id: report
+      skill: report-generator
+      inputs:
+        results: "$parallel_analysis.output"
+      params:
+        format: json
+
+  outputs:
+    ship_detections_optical: "$ship_detect_optical.output"
+    ship_detections_sar: "$ship_detect_sar.output"
+    aquafarm_detections_optical: "$aquafarm_detect_optical.output"
+    aquafarm_detections_sar: "$aquafarm_detect_sar.output"
+    report: "$report.output.report"
+
+  error_handling:
+    - condition: "$parallel_analysis.status == failed"
+      action: partial
+      message: "일부 분석이 실패했습니다. 성공한 결과만 포함합니다."

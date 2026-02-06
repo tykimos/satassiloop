@@ -1,0 +1,227 @@
+# Algorithm Catalog - Central registry of all available algorithms
+# Location deviation from PRD: PRD places this at plugins/algorithm-registry/algorithms.yaml
+# Moved to config/ because: (1) config files grouped for visibility, (2) data not code, (3) registry stays pure-code
+
+algorithms:
+  - id: ship-detection-optical
+    name: "선박 탐지 (광학)"
+    category: detection
+    model: YOLO26-OBB
+    sensor_type: optical
+    description: "광학 위성영상에서 YOLO26-OBB 모델로 선박을 탐지합니다."
+    input:
+      - name: image
+        type: GeoTIFF
+        required: true
+    output:
+      - name: detections
+        type: GeoJSON
+        geometry: OBB_polygon
+        attributes: [confidence, class]
+    params:
+      confidence_threshold:
+        type: float
+        default: 0.5
+        range: [0.0, 1.0]
+      nms_iou:
+        type: float
+        default: 0.45
+        range: [0.0, 1.0]
+    tags: [ship, vessel, marine, optical, detection]
+    fallback: ship-detection-sar
+
+  - id: ship-detection-sar
+    name: "선박 탐지 (SAR)"
+    category: detection
+    model: YOLO26-OBB
+    sensor_type: sar
+    description: "SAR 위성영상에서 YOLO26-OBB 모델로 선박을 탐지합니다."
+    input:
+      - name: image
+        type: GeoTIFF
+        required: true
+    output:
+      - name: detections
+        type: GeoJSON
+        geometry: bbox
+        attributes: [confidence, class]
+    params:
+      confidence_threshold:
+        type: float
+        default: 0.5
+        range: [0.0, 1.0]
+      nms_iou:
+        type: float
+        default: 0.45
+        range: [0.0, 1.0]
+    tags: [ship, vessel, marine, sar, detection]
+
+  - id: aquafarm-detection-optical
+    name: "양식장 탐지 (광학)"
+    category: detection
+    model: YOLO26-OBB
+    sensor_type: optical
+    description: "광학 위성영상에서 양식장을 탐지합니다."
+    input:
+      - name: image
+        type: GeoTIFF
+        required: true
+    output:
+      - name: detections
+        type: GeoJSON
+        geometry: bbox
+        attributes: [confidence]
+    params:
+      confidence_threshold:
+        type: float
+        default: 0.5
+        range: [0.0, 1.0]
+    tags: [aquafarm, marine, optical, detection]
+    fallback: aquafarm-detection-sar
+
+  - id: aquafarm-detection-sar
+    name: "양식장 탐지 (SAR)"
+    category: detection
+    model: YOLO26-OBB
+    sensor_type: sar
+    description: "SAR 위성영상에서 양식장을 탐지합니다."
+    input:
+      - name: image
+        type: GeoTIFF
+        required: true
+    output:
+      - name: detections
+        type: GeoJSON
+        geometry: bbox
+        attributes: [confidence]
+    params:
+      confidence_threshold:
+        type: float
+        default: 0.5
+        range: [0.0, 1.0]
+    tags: [aquafarm, marine, sar, detection]
+
+  - id: cloud-segmentation
+    name: "구름 Segmentation"
+    category: segmentation
+    model: U-Net
+    sensor_type: optical
+    description: "광학 영상에서 구름 영역을 분할합니다."
+    input:
+      - name: image
+        type: GeoTIFF
+        required: true
+    output:
+      - name: mask
+        type: GeoTIFF
+      - name: cloud_ratio
+        type: float
+    params:
+      threshold:
+        type: float
+        default: 0.5
+        range: [0.0, 1.0]
+    tags: [cloud, segmentation, optical]
+
+  - id: land-cover-segmentation
+    name: "토지피복 분할"
+    category: segmentation
+    model: SegFormer
+    sensor_type: optical
+    description: "광학 영상에서 토지피복을 분류합니다."
+    input:
+      - name: image
+        type: GeoTIFF
+        required: true
+    output:
+      - name: mask
+        type: GeoTIFF
+      - name: polygons
+        type: GeoJSON
+    params:
+      threshold:
+        type: float
+        default: 0.5
+    tags: [land-cover, segmentation, optical]
+
+  - id: raster-clip
+    name: "래스터 클리핑"
+    category: spatial
+    module_path: skills.spatial.raster_clip.clip
+    description: "래스터를 지정 범위로 클리핑합니다."
+    input:
+      - name: image
+        type: GeoTIFF
+        required: true
+      - name: center
+        type: GeoJSON
+        required: true
+    output:
+      - name: clipped_image
+        type: GeoTIFF
+    params:
+      search_radius_m:
+        type: float
+        default: 1000.0
+    tags: [spatial, clip, preprocessing]
+
+  - id: data-matcher
+    name: "데이터 매칭"
+    category: utility
+    module_path: skills.utility.data_matcher.match
+    description: "탐지 결과와 참조 데이터를 매칭합니다."
+    input:
+      - name: detections
+        type: GeoJSON
+        required: true
+      - name: reference
+        type: JSON
+        required: true
+    output:
+      - name: matched
+        type: JSON
+      - name: unmatched
+        type: JSON
+    params:
+      matching_tolerance:
+        type: float
+        default: 10.0
+      classify_unmatched:
+        type: bool
+        default: false
+    tags: [matching, utility]
+
+  - id: report-generator
+    name: "보고서 생성"
+    category: utility
+    module_path: skills.utility.report_generator.generate
+    description: "분석 결과를 보고서로 생성합니다."
+    input:
+      - name: results
+        type: JSON
+        required: true
+    output:
+      - name: report
+        type: JSON
+    params:
+      format:
+        type: string
+        default: json
+    tags: [report, utility]
+
+  - id: query-parser
+    name: "질의 해석"
+    category: query
+    description: "자연어 질의를 워크플로우로 매핑합니다."
+    input:
+      - name: query
+        type: string
+        required: true
+      - name: available_images
+        type: list
+      - name: skill_catalog
+        type: list
+    output:
+      - name: workflow_id
+        type: string
+    tags: [query, parser, nlp]

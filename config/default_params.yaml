@@ -1,0 +1,36 @@
+# Global default parameters for the satellite workflow engine
+# These can be overridden at the workflow level or step level
+
+global:
+  default_crs: "EPSG:4326"
+  korea_crs: "EPSG:5186"
+  output_dir: "outputs/"
+  log_level: "INFO"
+
+detection:
+  confidence_threshold: 0.5
+  nms_iou: 0.45
+
+segmentation:
+  threshold: 0.5
+
+cloud:
+  cloud_threshold: 0.30
+  cloud_source: segmentation  # segmentation | metadata
+  fallback_sensor: SAR
+
+spatial:
+  search_radius_m: 1000
+  matching_tolerance_m: 10.0
+
+index:
+  ndwi_threshold: 0.0
+  ndvi_nodata: -9999
+
+zonal_stats:
+  stats: [mean, std, min, max]
+
+report:
+  format: json  # json | text | pdf
+  include_metadata: true
+  include_logs: false

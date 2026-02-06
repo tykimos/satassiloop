@@ -1,0 +1,65 @@
+workflow:
+  name: "표류 선박 탐지"
+  version: "1.0"
+
+  inputs:
+    optical_image:
+      type: GeoTIFF
+      source: user
+      description: "고해상도 광학 위성영상"
+    report_location:
+      type: GeoJSON
+      source: user
+      description: "선박 마지막 신고 위치 (Point)"
+    static_data:
+      type: JSON
+      source: user
+      description: "선박 정적데이터 (vessel_id, mmsi, type, length 등)"
+
+  steps:
+    - id: tile_clip
+      skill: raster-clip
+      inputs:
+        image: "$inputs.optical_image"
+        center: "$inputs.report_location"
+      params:
+        search_radius_m: 1000
+
+    - id: ship_detect
+      skill: ship-detection-optical
+      inputs:
+        image: "$tile_clip.output.clipped_image"
+      params:
+        confidence_threshold: 0.5
+        nms_iou: 0.45
+
+    - id: match
+      skill: data-matcher
+      inputs:
+        detections: "$ship_detect.output"
+        reference: "$inputs.static_data"
+        report_location: "$inputs.report_location"
+      params:
+        matching_tolerance: 10
+        classify_unmatched: true
+
+    - id: report
+      skill: report-generator
+      inputs:
+        results: "$match.output"
+      params:
+        format: json
+
+  outputs:
+    drifting_ships: "$match.output.unmatched"
+    detection_result: "$ship_detect.output"
+    matching_result: "$match.output"
+    report: "$report.output.report"
+
+  error_handling:
+    - condition: "$ship_detect.output.count == 0"
+      action: notify
+      message: "영상 내 선박 미탐지. 탐색 반경을 확대하거나 인접 시간대 영상을 요청하세요."
+    - condition: "$match.output.unmatched_count == 0 && $match.output.matched_count == 0"
+      action: notify
+      message: "정적데이터 매칭 실패. 수동 확인이 필요합니다."

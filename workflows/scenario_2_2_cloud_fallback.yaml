@@ -1,0 +1,70 @@
+workflow:
+  name: "구름 기반 분석 실패 → SAR 전환"
+  version: "1.0"
+
+  inputs:
+    optical_image:
+      type: GeoTIFF
+      source: user
+      description: "광학 위성 영상 (KOMPSAT-3 등)"
+    sar_image:
+      type: GeoTIFF
+      source: user
+      optional: true
+      description: "SAR 위성 영상 (KOMPSAT-5 등)"
+    query:
+      type: string
+      source: user
+      description: "선박 탐지 요청"
+
+  steps:
+    - id: cloud_seg
+      skill: cloud-segmentation
+      inputs:
+        image: "$inputs.optical_image"
+      params:
+        threshold: 0.5
+
+    - id: branch
+      type: condition
+      expression: "$cloud_seg.output.cloud_ratio < $params.cloud_threshold"
+      params:
+        cloud_threshold: 0.30
+      on_true:
+        - id: ship_detect_optical
+          skill: ship-detection-optical
+          inputs:
+            image: "$inputs.optical_image"
+          params:
+            confidence_threshold: 0.5
+            nms_iou: 0.45
+      on_false:
+        - id: ship_detect_sar
+          skill: ship-detection-sar
+          inputs:
+            image: "$inputs.sar_image"
+          params:
+            confidence_threshold: 0.5
+            nms_iou: 0.45
+
+    - id: report
+      skill: report-generator
+      inputs:
+        results: "$branch.output"
+        cloud_info: "$cloud_seg.output"
+      params:
+        format: json
+
+  outputs:
+    detection_result: "$branch.output"
+    cloud_result: "$cloud_seg.output"
+    report: "$report.output.report"
+
+  error_handling:
+    - condition: "$inputs.sar_image == null && $cloud_seg.output.cloud_ratio >= 0.30"
+      action: notify
+      message: "SAR 영상이 없어 분석 불가. 영상 촬영을 요청하세요."
+    - condition: "$cloud_seg.status == failed"
+      action: fallback
+      fallback_param: cloud_ratio
+      source: metadata.cloud_cover

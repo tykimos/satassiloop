@@ -1,0 +1,59 @@
+workflow:
+  name: "구름 비율 기반 조건 분기"
+  version: "1.0"
+
+  inputs:
+    optical_image:
+      type: GeoTIFF
+      source: user
+      description: "광학 위성 영상 (KOMPSAT-3)"
+    query:
+      type: string
+      source: user
+      description: "조건부 질의 (e.g., '구름이 30% 미만인 경우 토지피복 분할해줘')"
+
+  steps:
+    - id: cloud_seg
+      skill: cloud-segmentation
+      inputs:
+        image: "$inputs.optical_image"
+      params:
+        threshold: 0.5
+
+    - id: condition_check
+      type: condition
+      expression: "$cloud_seg.output.cloud_ratio < $params.cloud_threshold"
+      params:
+        cloud_threshold: 0.30
+      on_true:
+        - id: land_cover
+          skill: land-cover-segmentation
+          inputs:
+            image: "$inputs.optical_image"
+          params:
+            threshold: 0.5
+      on_false: []
+
+    - id: report
+      skill: report-generator
+      inputs:
+        results: "$condition_check.output"
+        cloud_info: "$cloud_seg.output"
+      params:
+        format: json
+
+  outputs:
+    cloud_result: "$cloud_seg.output"
+    land_cover_result: "$land_cover.output"
+    condition_met: "$condition_check.output.condition_result"
+    report: "$report.output.report"
+
+  error_handling:
+    - condition: "$cloud_seg.status == failed"
+      action: fallback
+      fallback_param: cloud_ratio
+      source: metadata.cloud_cover
+      message: "구름 Segmentation 실패. Metadata의 Cloud Cover 값으로 대체합니다."
+    - condition: "$condition_check.output.condition_result == false"
+      action: notify
+      message: "구름 비율이 임계값 이상입니다. 토지피복 분할을 수행하지 않습니다."
